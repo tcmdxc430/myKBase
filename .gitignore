@@ -1,0 +1,18 @@
+# Personal conversation exports and generated archives
+/archive/
+/chatgpt-export*/
+/doubao-export-*/
+/doubao-incremental-*/
+/gemini-export-*/
+/*.zip
+
+# Python and editor caches
+__pycache__/
+*.py[cod]
+.venv/
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
