@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Merge ChatGPT and Doubao exports into one repeatable local archive."""
+"""Merge ChatGPT, Doubao, and Tencent Yuanbao exports into one repeatable local archive."""
 
 from __future__ import annotations
 
@@ -20,9 +20,13 @@ EXPORT_PATTERNS = (
     "chatgpt-export*.zip",
     "doubao-export*.zip",
     "doubao-incremental*.zip",
+    "yuanbao-export*.zip",
+    "yuanbao-incremental*.zip",
     "chatgpt-export*",
     "doubao-export*",
     "doubao-incremental*",
+    "yuanbao-export*",
+    "yuanbao-incremental*",
 )
 
 
@@ -67,6 +71,10 @@ def detect_source(data: dict[str, Any]) -> str | None:
     source = str(data.get("source", "")).lower()
     if source == "doubao" or (data.get("id") and isinstance(data.get("messages"), list) and "doubao.com" in str(data.get("url", ""))):
         return "doubao"
+    if source in {"tencent yuanbao", "yuanbao"} or (
+        data.get("id") and isinstance(data.get("messages"), list) and "yuanbao.tencent.com" in str(data.get("url", ""))
+    ):
+        return "yuanbao"
     return None
 
 
@@ -208,12 +216,69 @@ def normalize_doubao(data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def normalize_yuanbao(data: dict[str, Any]) -> dict[str, Any]:
+    conversation_id = str(data["id"])
+    snapshot_at = data.get("exported_at")
+    messages: list[dict[str, Any]] = []
+    for raw in data.get("messages") or []:
+        role = str(raw.get("role") or "unknown").lower()
+        if role in {"human", "用户"}:
+            role = "user"
+        elif role in {"ai", "bot", "模型"}:
+            role = "assistant"
+        text = normalized_text(raw.get("text") or raw.get("markdown"))
+        markdown = normalized_text(raw.get("markdown") or raw.get("text"))
+        attachments = [item for item in (raw.get("attachments") or []) if isinstance(item, dict)]
+        citations = [item for item in (raw.get("citations") or []) if isinstance(item, dict)]
+        if citations:
+            attachments.append({"type": "citations", "items": citations})
+        thinking = normalized_text(raw.get("thinking"))
+        if thinking:
+            attachments.append({"type": "thinking", "text": thinking})
+        model = raw.get("model")
+        if model:
+            attachments.append({"type": "model", "name": model})
+        if not text and not markdown and not attachments:
+            continue
+        sequence = len(messages)
+        message_id = str(raw.get("id") or fallback_message_id("yuanbao", conversation_id, sequence, role, text))
+        messages.append(
+            {
+                "message_id": message_id,
+                "parent_id": None,
+                "sequence": sequence,
+                "role": role,
+                "text": text,
+                "markdown": markdown,
+                "content_type": "text",
+                "created_at": raw.get("created_at"),
+                "updated_at": raw.get("updated_at"),
+                "snapshot_at": raw.get("updated_at") or raw.get("created_at") or snapshot_at,
+                "attachments": attachments,
+                "content_hash": content_hash(role, text, attachments),
+            }
+        )
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "archive_key": f"yuanbao:{conversation_id}",
+        "source": "yuanbao",
+        "conversation_id": conversation_id,
+        "title": normalized_text(data.get("title")) or "未命名对话",
+        "source_url": data.get("url"),
+        "created_at": data.get("created_at"),
+        "updated_at": data.get("updated_at") or data.get("exported_at"),
+        "messages": messages,
+    }
+
+
 def normalize_conversation(data: dict[str, Any]) -> dict[str, Any] | None:
     source = detect_source(data)
     if source == "chatgpt":
         return normalize_chatgpt(data)
     if source == "doubao":
         return normalize_doubao(data)
+    if source == "yuanbao":
+        return normalize_yuanbao(data)
     return None
 
 
@@ -367,7 +432,7 @@ def write_archive_index(output: Path) -> dict[str, Any]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="合并 ChatGPT 和豆包导出为统一、可重复更新的本地对话档案。")
+    parser = argparse.ArgumentParser(description="合并 ChatGPT、豆包和元宝导出为统一、可重复更新的本地对话档案。")
     parser.add_argument("inputs", nargs="*", help="ZIP 或已解压的导出目录；不提供时自动扫描当前目录。")
     parser.add_argument("--root", default=".", help="自动扫描根目录，默认当前目录。")
     parser.add_argument("--output", default="archive", help="归档输出目录，默认 ./archive。")
@@ -377,12 +442,13 @@ def main() -> int:
     output = (root / args.output).resolve() if not Path(args.output).is_absolute() else Path(args.output).resolve()
     inputs = discover_inputs(root, output, args.inputs)
     if not inputs:
-        print("没有找到 ChatGPT 或豆包导出 ZIP/目录。", file=sys.stderr)
+        print("没有找到 ChatGPT、豆包或元宝导出 ZIP/目录。", file=sys.stderr)
         return 1
 
     output.mkdir(parents=True, exist_ok=True)
     (output / "conversations" / "chatgpt").mkdir(parents=True, exist_ok=True)
     (output / "conversations" / "doubao").mkdir(parents=True, exist_ok=True)
+    (output / "conversations" / "yuanbao").mkdir(parents=True, exist_ok=True)
     manifest_path = output / "assets" / "manifest.json"
     if manifest_path.exists():
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))

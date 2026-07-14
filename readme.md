@@ -9,6 +9,7 @@
 - ChatGPT：`gpt.js`
 - Google Gemini：`gemini-exporter.js`
 - 豆包：`doubao-exporter.js`，支持当前对话、全部历史和增量导出
+- 腾讯元宝：`yuanbao-exporter.js`，支持当前对话、全部历史和增量导出
 
 导出结果包含结构化 JSON、Markdown、HTML 以及对话中的可下载附件。脚本基于当前登录页面运行，不会将数据上传到第三方。
 
@@ -21,7 +22,7 @@
 
 请仅在确认代码来源可信后向开发者工具粘贴脚本。
 
-## 合并 ChatGPT 与豆包存档
+## 合并 ChatGPT、豆包与元宝存档
 
 将下载的 ZIP 直接放在项目目录，无需解压，然后在 PowerShell 中运行：
 
@@ -32,7 +33,7 @@ cd D:\myKBase
 
 归档器会：
 
-- 将 ChatGPT 和豆包转换为统一对话格式
+- 将 ChatGPT、豆包和元宝转换为统一对话格式
 - 按来源、对话 ID 和消息 ID 增量合并
 - 重复运行时跳过未变化消息
 - 按 SHA-256 去重保存图片和附件
@@ -40,6 +41,13 @@ cd D:\myKBase
 
 详细说明见 [ARCHIVE_README.md](ARCHIVE_README.md)。
 
-## 隐私
+## 本地个人对话搜索
 
-`.gitignore` 默认排除聊天 ZIP、解压后的导出目录和生成的 `archive/`。提交代码前仍建议运行 `git status`，确认没有个人对话或附件进入版本控制。
+运行下面命令会先生成本地搜索索引，再打开浏览器界面：
+
+```powershell
+cd D:\myKBase
+.\start_search.ps1
+```
+
+搜索界面位于 `search/index.html`，支持关键词/BM25、本地向量语义、时间过滤、项目/主题过滤和二次重排。生成的 `search/search-index.json` 包含私人对话内容，已被 `.gitignore` 排除，不要上传到公开仓库。

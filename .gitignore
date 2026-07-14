@@ -4,6 +4,9 @@
 /doubao-export-*/
 /doubao-incremental-*/
 /gemini-export-*/
+/yuanbao-export-*/
+/yuanbao-incremental-*/
+/search/search-index.json
 /*.zip
 
 # Python and editor caches
